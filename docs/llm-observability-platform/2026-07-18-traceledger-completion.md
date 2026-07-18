@@ -4,7 +4,7 @@
 - Implementation commit: `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`
 - Repository: `/Users/fortunevieyra/Documents/Github/ai-projects/llm-observability-platform`
 - Branch: `main`
-- Remote: none configured
+- Remote: `https://github.com/ownasquare/llm-observability-platform`
 
 ## Outcome
 
@@ -33,6 +33,9 @@ The final local stack is running at:
   one-shot services exited successfully with code 0.
 - CI workflow YAML parsed locally with four jobs. `actionlint` was not installed locally and was
   therefore not executed.
+- The public GitHub repository was created under `ownasquare`, and hosted CI run
+  `29664240616` passed all four jobs against commit
+  `e157c094f949f1571743b90fe9b26522457e57d5`.
 
 ## Validation Scope
 
@@ -57,6 +60,9 @@ Completed proof layers:
   four packaged pricing rates and verified `traceledger/data/pricing_catalog.yaml` is present.
 - Runtime logs: no `Traceback`, `ERROR`, `CRITICAL`, or `Exception` entries in the final bounded API,
   worker, dashboard, migration, or seed log review.
+- Hosted GitHub Actions: deterministic quality, live Timescale migration/readback, application-image
+  build, and credential-free Playwright browser jobs all passed. The run is recorded at
+  `https://github.com/ownasquare/llm-observability-platform/actions/runs/29664240616`.
 
 Final database readback after all fixture-cleanup checks:
 
@@ -94,14 +100,14 @@ are excluded from spend totals. The starter catalog is demonstration data, not b
   delivery row.
 - The final browser journeys used a real Chromium browser against the running API and dashboard.
 
-No mock result is presented as hosted, provider, or production proof.
+No mock result is presented as deployed-product, provider, or production proof.
 
 ## Production Validation Status
 
 Not production validated. No hosted environment, TLS termination, DNS, cloud identity, external
 SMTP account, real Slack workspace, model-provider invoice, paid-model request, external load test,
-or backup/restore run was supplied or exercised. No remote Git repository is configured, and no
-push or deployment was attempted.
+or backup/restore run was supplied or exercised. Source was published to a public GitHub repository
+and GitHub-hosted CI passed, but no application deployment was attempted.
 
 The Compose file is a loopback-only local demonstration environment. Before shared or hosted use,
 operators must supply managed secrets, network policy, identity/RBAC, durable backup and restore,
@@ -141,8 +147,10 @@ retention/compression policy, external notification credentials, monitoring, and
   Its isolated settings were corrected, and the test now rolls back its fixtures. A post-test
   readback confirmed the demo dataset remained at 480 requests, 160 feedback records, and one
   project.
-- Local `actionlint` was unavailable. The workflow still parsed as valid YAML with four jobs; the
-  hosted GitHub Actions execution remains outside this local proof boundary.
+- Local `actionlint` was unavailable. The workflow parsed as valid YAML with four jobs, and the first
+  hosted GitHub Actions run passed every job. GitHub emitted non-blocking notices that several
+  third-party actions still declare the deprecated Node.js 20 runtime and are currently forced onto
+  Node.js 24 by the runner.
 
 No P0, P1, or P2 implementation blocker remains.
 
@@ -157,7 +165,10 @@ findings.
 ## Recoverability and Repository State
 
 - Implementation commit: `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
-- The repository was initialized on `main` and has no remote.
+- The repository was initialized on `main`, published publicly to
+  `https://github.com/ownasquare/llm-observability-platform`, and configured to track `origin/main`.
+- Publication base commit `e157c094f949f1571743b90fe9b26522457e57d5` matched local and remote
+  before this completion-record update. Hosted CI run `29664240616` completed successfully.
 - The former generated native SQLite database was preserved at
   `.data/traceledger.pre-alembic-20260718.db`. It is ignored, local-only, and recoverable; it was not
   deleted or committed.

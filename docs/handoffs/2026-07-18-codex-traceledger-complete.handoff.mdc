@@ -14,9 +14,9 @@ enterprise work; none is a P0-P2 blocker for the requested portfolio implementat
 - **What:** Design and validate the first shared or hosted deployment using managed secrets,
   non-loopback networking, TLS, a durable PostgreSQL/TimescaleDB service, backups, and restore
   rehearsals.
-- **How discovered:** Final validation proved only the local loopback Compose stack. No hosting
-  account, DNS name, certificate, remote Git target, managed database, or backup destination was
-  supplied.
+- **How discovered:** Final validation proved the local loopback Compose stack and GitHub-hosted CI.
+  The source repository now exists, but no application-hosting account, DNS name, certificate,
+  managed database, or backup destination was supplied.
 - **Where:** `compose.yaml`, `.env.example`, `.github/workflows/ci.yml`, `docs/operations.md`, and
   `docs/security.md` are the starting references. A production deployment definition does not yet
   exist.
@@ -234,19 +234,21 @@ enterprise work; none is a P0-P2 blocker for the requested portfolio implementat
 - **Who:** Repository/CI owner.
 - **What:** Run `actionlint` against `.github/workflows/ci.yml` and keep it in the repository gate if
   the chosen CI environment supports it.
-- **How discovered:** Local YAML parsing succeeded with four jobs, but the `actionlint` binary was not
-  installed on the validation host.
-- **Where:** `.github/workflows/ci.yml` and the future remote CI environment.
-- **When:** At the first remote push or the next CI-tooling setup pass.
+- **How discovered:** Local YAML parsing succeeded with four jobs and the first hosted GitHub Actions
+  run passed all four, but the `actionlint` binary was not installed on the validation host or run in
+  CI.
+- **Where:** `.github/workflows/ci.yml` and
+  `https://github.com/ownasquare/llm-observability-platform/actions`.
+- **When:** At the next CI-tooling setup or workflow-maintenance pass.
 - **Detailed description:** Install a pinned `actionlint`, validate expressions and workflow schema,
   resolve real findings without disabling checks, and retain the normal GitHub Actions run as the
   authoritative hosted proof.
 - **Acceptance criteria:**
   - Pinned `actionlint` exits 0 on the committed workflow.
-  - All four GitHub Actions jobs parse and start in a real repository.
+  - The current four-job hosted CI remains green after adding the linter.
   - Any platform-specific skip is documented instead of silently ignored.
-- **Definition of done:** The lint output and first hosted workflow URL are recorded in completion
-  documentation.
+- **Definition of done:** The lint output and hosted workflow URL are recorded in completion
+  documentation; the existing green run is the baseline.
 - **Reason why:** Generic YAML parsing cannot validate every GitHub Actions expression or semantic
   constraint.
 - **Priority:** P4.
@@ -268,7 +270,11 @@ enterprise work; none is a P0-P2 blocker for the requested portfolio implementat
 - **Repository:** `/Users/fortunevieyra/Documents/Github/ai-projects/llm-observability-platform`.
 - **Branch:** `main`.
 - **Implementation commit:** `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
-- **Remote:** none configured; nothing was pushed or deployed.
+- **Remote:** public repository
+  `https://github.com/ownasquare/llm-observability-platform`; local `main` tracks `origin/main`.
+- **Publication base:** `e157c094f949f1571743b90fe9b26522457e57d5` matched local and remote,
+  and hosted CI run `29664240616` passed all four jobs.
+- **Deployment:** source is published, but the application was not deployed to a hosted runtime.
 - **Completion state:** complete for the requested full local portfolio product. Production-only
   hardening is explicitly inventoried above.
 - **Product promise:** show teams what each LLM request costs, how it performs, whether it helped,
@@ -372,6 +378,9 @@ and progressive disclosure rather than foregrounding AI internals.
     not alter the demo dataset. Readback returned to 480/160/1 after the test.
 11. Completed all final gates and committed the implementation as
     `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
+12. Published `main` publicly to `ownasquare/llm-observability-platform`; verified local and remote
+    at `e157c094f949f1571743b90fe9b26522457e57d5`; and observed GitHub Actions run
+    `29664240616` pass deterministic, Timescale, image-build, and Playwright jobs.
 
 # 5. Testing, Validation & Quality Framework
 
@@ -394,6 +403,8 @@ and progressive disclosure rather than foregrounding AI internals.
 - Repeat `docker compose build`: all application layers cached.
 - Final bounded logs contained no traceback/error/critical/exception matches.
 - CI YAML loaded with 4 jobs; local `actionlint` was unavailable.
+- Hosted GitHub Actions run `29664240616` passed all four jobs against publication base
+  `e157c094f949f1571743b90fe9b26522457e57d5`.
 
 ## Test boundaries
 
@@ -402,7 +413,8 @@ and progressive disclosure rather than foregrounding AI internals.
 - Mailpit proof uses a real local SMTP exchange plus incident/delivery database readback.
 - Slack is mocked only; no external workspace was contacted.
 - Playwright runs a real Chromium browser against the running API and dashboard.
-- No hosted, production, provider invoice, or paid-model proof exists.
+- GitHub-hosted CI proof exists; no hosted application, production, provider invoice, or paid-model
+  proof exists.
 
 # 6. Debugging History & Failure Modes
 
@@ -424,8 +436,9 @@ and progressive disclosure rather than foregrounding AI internals.
 - **Transient native Streamlit/pandas import traceback:** occurred during concurrent code edits and
   hot reload/shutdown. It did not reproduce in the final Compose build, five Playwright journeys,
   browser review, or final logs.
-- **Workflow semantic linter absent:** generic YAML parse is green, but `actionlint` must run later in
-  CI-capable tooling.
+- **Workflow semantic linter absent:** generic YAML parse and all four hosted CI jobs are green, but
+  `actionlint` must run later in CI-capable tooling. GitHub's only annotations were non-blocking
+  Node.js 20 deprecation notices for third-party actions that the runner forced onto Node.js 24.
 
 # 7. Established Processes & Effective Patterns
 
@@ -447,7 +460,7 @@ and progressive disclosure rather than foregrounding AI internals.
 
 # 8. Risks, Technical Debt & Strict Preservation Rules
 
-- Do not claim hosted or production validation from this local completion package.
+- Do not claim hosted-application or production validation from GitHub-hosted CI proof.
 - Do not treat the four-rate starter catalog as provider invoice truth.
 - Do not store raw prompts, responses, secrets, or direct personal identifiers.
 - Do not silently turn unpriced usage into zero-cost usage.
@@ -490,6 +503,10 @@ and progressive disclosure rather than foregrounding AI internals.
 - Browser suite: `tests/e2e/test_dashboard_journeys.py`.
 - Live database suite: `tests/integration/test_timescale.py`.
 - Implementation commit: `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
+- Public repository: `https://github.com/ownasquare/llm-observability-platform`.
+- First hosted CI proof:
+  `https://github.com/ownasquare/llm-observability-platform/actions/runs/29664240616`.
+- Publication base commit: `e157c094f949f1571743b90fe9b26522457e57d5`.
 - The completion and handoff files are committed in the subsequent documentation commit; use
   `git log -2 --oneline` to resolve that immutable revision.
 
@@ -505,7 +522,8 @@ Optional backlog, in recommended order:
 4. P3 — Install reviewed Timescale retention/compression policies based on workload and governance.
 5. P3 — Add OIDC/RBAC/SCIM if multiple human teams will share a deployment.
 6. P3 — Establish a million-row/concurrency capacity envelope before offering an SLO.
-7. P4 — Run pinned `actionlint` and the first hosted GitHub Actions workflow.
+7. P4 — Run pinned `actionlint` and update third-party actions before GitHub stops forcing their
+   deprecated Node.js 20 runtime onto Node.js 24.
 
 # 11. Continuation & Working Style Instructions
 
@@ -539,6 +557,8 @@ Optional backlog, in recommended order:
   stack, and the in-app browser rendered Overview, Quality, and Alerts without an exception state.
 - **✅ High — Local alert truth:** the worker opened one incident, recorded one delivered attempt,
   and Mailpit received one matching message.
+- **✅ High — Hosted CI truth:** the first GitHub Actions run passed deterministic quality, live
+  Timescale, application-image build, and credential-free Playwright jobs.
 - **⚠️ Medium — Hosted readiness:** architecture and controls are production-oriented, but no hosted
   target, TLS, managed identity, backup/restore, or external load proof exists.
 - **⚠️ Medium — Financial accuracy:** arithmetic and provenance are strong; the starter pricing
@@ -546,5 +566,7 @@ Optional backlog, in recommended order:
 - **❓ Low — External integrations:** production SMTP and Slack behavior remain unverified outside
   local Mailpit and mocks.
 
-Freshness: validated 2026-07-18 at approximately 13:56 PDT against implementation commit
-`6b2c26c46b1ac46d481720c5c0a61befb6dbf437` and the running local Compose environment.
+Freshness: validated 2026-07-18 at approximately 15:56 PDT against implementation commit
+`6b2c26c46b1ac46d481720c5c0a61befb6dbf437`, publication base
+`e157c094f949f1571743b90fe9b26522457e57d5`, hosted CI run `29664240616`, and the running local
+Compose environment.
