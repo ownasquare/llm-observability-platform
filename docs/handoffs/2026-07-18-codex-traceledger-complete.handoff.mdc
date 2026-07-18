@@ -1,0 +1,550 @@
+---
+description: Final completion handoff for the TraceLedger LLM observability and cost-tracking platform
+alwaysApply: false
+---
+
+# INVENTORY NEXT ITEMS
+
+The local product is complete. The following items are intentionally deferred production or
+enterprise work; none is a P0-P2 blocker for the requested portfolio implementation.
+
+## Inventory Item 1 — Hosted deployment, TLS, secrets, and restore proof
+
+- **Who:** Platform/hosting owner with the security and database owners.
+- **What:** Design and validate the first shared or hosted deployment using managed secrets,
+  non-loopback networking, TLS, a durable PostgreSQL/TimescaleDB service, backups, and restore
+  rehearsals.
+- **How discovered:** Final validation proved only the local loopback Compose stack. No hosting
+  account, DNS name, certificate, remote Git target, managed database, or backup destination was
+  supplied.
+- **Where:** `compose.yaml`, `.env.example`, `.github/workflows/ci.yml`, `docs/operations.md`, and
+  `docs/security.md` are the starting references. A production deployment definition does not yet
+  exist.
+- **When:** Before the first shared-development, staging, or production use.
+- **Detailed description:** Translate the local process boundaries into a reviewed hosted
+  architecture. Preserve separate API, worker, dashboard, migration, and seed identities; inject
+  secrets through the hosting platform; terminate TLS; restrict database ingress; create backups;
+  and document rollback and recovery. Do not expose the local demo defaults.
+- **Acceptance criteria:**
+  - Hosted API and dashboard use HTTPS and non-demo credentials.
+  - Database access is private and least-privilege by process.
+  - Migration and rollback are rehearsed against a disposable hosted environment.
+  - A backup is created, restored into an isolated target, and checked for row and schema integrity.
+  - Health, logs, metrics, and alert-delivery failures are observable without revealing secrets.
+  - Hosted proof is labeled separately from local proof.
+- **Definition of done:** A reviewed deployment artifact and runbook exist, a hosted smoke test is
+  green, backup/restore evidence is attached, and the completion documentation names the exact
+  environment and immutable revision.
+- **Reason why:** Local Compose proves product behavior but not internet-facing security,
+  persistence, availability, or recovery.
+- **Priority:** P3.
+- **Priority rationale:** Required for production adoption, but it is outside the requested complete
+  local portfolio product and no deployment target was provided.
+- **Regression prevention:** Keep loopback bindings as the default local profile; add hosted
+  configuration contract tests; block startup when a non-loopback environment lacks managed admin
+  credentials; and keep backup/restore rehearsal in the release checklist.
+- **Test assurance:** Run unit/contract tests, the live Timescale test, migration drift checks, and
+  Playwright E2E against the hosted candidate. Playwright is the only E2E framework; never add or run
+  Cypress E2E.
+- **Audit policies:** Preserve the metadata-only ingestion contract, secret redaction, least
+  privilege, immutable deployment revision, environment-labeled evidence, and explicit restore
+  provenance.
+- **Other considerations:**
+  - Choose a region and retention obligations before sizing storage.
+  - Define RPO/RTO and an operator escalation path.
+  - Do not claim production readiness from a CI container job alone.
+
+## Inventory Item 2 — External SMTP and Slack delivery validation
+
+- **Who:** Notifications/integrations owner with the security owner and an operator for each real
+  destination.
+- **What:** Validate delivery through a production SMTP service and a real Slack webhook.
+- **How discovered:** The final email proof used the real local worker and Mailpit, while Slack was
+  exercised only with mocked HTTP transport in deterministic tests.
+- **Where:** `src/traceledger/services/notifications.py`, `src/traceledger/services/alerts.py`,
+  `src/traceledger/worker/runner.py`, `docs/alerting.md`, and `.env.example`.
+- **When:** Before enabling either channel outside localhost.
+- **Detailed description:** Provision scoped credentials, send sanitized test incidents, verify
+  destination receipt and database delivery readback, exercise provider failure/retry behavior, and
+  document revocation and rotation. Keep message bodies free of prompt/response data and personal
+  identifiers.
+- **Acceptance criteria:**
+  - One controlled SMTP alert and one controlled Slack alert arrive at approved destinations.
+  - `alert_deliveries` records success without storing secrets or destination identifiers.
+  - Invalid credentials, rate limits, timeouts, and provider 5xx responses produce bounded,
+    sanitized failures and do not duplicate successful deliveries.
+  - Rotation and revocation instructions are tested.
+- **Definition of done:** Both real providers have dated delivery/readback evidence, failure-path
+  evidence, and a reviewed operating runbook.
+- **Reason why:** Local SMTP protocol proof and mocked Slack transport do not prove external account
+  policy, rate limits, authentication, or provider availability.
+- **Priority:** P3.
+- **Priority rationale:** Important for a live deployment, but not required to complete the local
+  alerting implementation.
+- **Regression prevention:** Maintain duplicate-safe delivery keys, capped error text, secret-safe
+  structured logging, and channel-specific contract tests.
+- **Test assurance:** Retain focused notification/service tests and add Playwright E2E only for the
+  visible alert-management journey. Never use Cypress for E2E.
+- **Audit policies:** Record environment, provider, timestamp, immutable revision, delivery status,
+  and sanitized failure classification. Never record webhook URLs, SMTP passwords, or recipient IDs.
+- **Other considerations:**
+  - Confirm sender-domain SPF, DKIM, and DMARC with the chosen SMTP owner.
+  - Establish Slack app/webhook ownership and rotation responsibilities.
+
+## Inventory Item 3 — Provider invoice calibration and pricing governance
+
+- **Who:** FinOps owner with provider-account owners and an application analytics owner.
+- **What:** Reconcile TraceLedger cost estimates with real provider invoices and govern pricing
+  catalog changes.
+- **How discovered:** The packaged catalog intentionally contains four starter rates, and the demo
+  visibly includes unpriced usage. No provider invoice or paid-model traffic was supplied.
+- **Where:** `src/traceledger/data/pricing_catalog.yaml`,
+  `src/traceledger/services/pricing.py`, `docs/cost-methodology.md`, and the Costs/Overview pages.
+- **When:** Before using totals for chargeback, budget enforcement, or financial reporting.
+- **Detailed description:** Obtain provider exports, normalize billing units and discount classes,
+  model effective dates, test cached/reasoning token treatment, quantify variance, and require source
+  provenance for every catalog revision. Continue treating unknown prices as unpriced rather than
+  zero.
+- **Acceptance criteria:**
+  - A representative invoice period reconciles within an approved variance threshold.
+  - Effective-date boundaries and provider-reported overrides are tested.
+  - Catalog source, source version, reviewer, and activation time are recorded.
+  - Unpriced and late-arriving provider models remain visible and excluded from attributed spend.
+- **Definition of done:** A reviewed catalog revision and reconciliation report exist, variance is
+  accepted by the FinOps owner, and the dashboard disclosure matches the accounting policy.
+- **Reason why:** Starter public rates demonstrate methodology but are not invoice truth and may not
+  include negotiated discounts, tiers, or provider adjustments.
+- **Priority:** P3.
+- **Priority rationale:** Necessary for financial decisions, but the requested platform correctly
+  exposes its current estimate boundary.
+- **Regression prevention:** Require effective-dated catalog records, immutable source metadata,
+  boundary tests, an explicit unpriced state, and no floating-point currency storage.
+- **Test assurance:** Add deterministic reconciliation fixtures plus Playwright E2E for visible
+  attribution/unpriced disclosures. Do not use Cypress E2E.
+- **Audit policies:** Preserve original provider exports outside the application database, document
+  transformations, and separate estimated, provider-reported, and invoiced values.
+- **Other considerations:**
+  - Define currency and tax treatment if non-USD billing is introduced.
+  - Avoid silently rewriting historical costs after a catalog correction.
+
+## Inventory Item 4 — Timescale retention, compression, and lifecycle policy
+
+- **Who:** Database/platform owner with data-governance and product owners.
+- **What:** Define and install reviewed Timescale retention, compression, and lifecycle policies.
+- **How discovered:** The migration creates the extension, hypertable, and three aggregate views but
+  intentionally installs no retention or compression job without a workload and policy decision.
+- **Where:** `alembic/versions/0001_initial_schema.py`, `docs/architecture.md`,
+  `docs/operations.md`, and `docs/security.md`.
+- **When:** Before sustained hosted ingestion or when storage projections become material.
+- **Detailed description:** Choose raw-event and aggregate retention windows, compression timing,
+  backup interaction, deletion/audit requirements, and reprocessing expectations. Prove that policy
+  jobs do not remove data still needed by alerts, budgets, exports, or compliance.
+- **Acceptance criteria:**
+  - Workload-based storage projections and retention windows are approved.
+  - Compression and retention jobs are versioned and visible to operators.
+  - Aggregate queries, alerts, exports, and restore behavior remain correct across policy boundaries.
+  - Policy execution and failures are monitored.
+- **Definition of done:** A reviewed migration installs the policy, a time-accelerated integration
+  test proves behavior, and the operations/runbook documentation states recoverability limits.
+- **Reason why:** Unlimited raw telemetry growth is operational debt, while premature deletion can
+  destroy audit and trend data.
+- **Priority:** P3.
+- **Priority rationale:** Important at production volume but unnecessary for the bounded local demo.
+- **Regression prevention:** Keep policy DDL in Alembic, add live Timescale boundary tests, and never
+  mutate retention ad hoc from application startup.
+- **Test assurance:** Run deterministic analytics tests, live Timescale policy tests, schema drift
+  checks, and Playwright E2E for affected date ranges. No Cypress E2E.
+- **Audit policies:** Record policy owner, approval, activation revision, deletion window, backup
+  coverage, and legal/data-governance rationale.
+- **Other considerations:**
+  - Coordinate retention with incident investigation windows.
+  - Validate continuous-view refresh and query latency after compression.
+
+## Inventory Item 5 — Enterprise identity, RBAC, OIDC, and SCIM
+
+- **Who:** Application-security and identity owners with the product owner.
+- **What:** Replace the shared administrative token with user identity, role-based authorization,
+  and optional OIDC/SCIM for shared deployments.
+- **How discovered:** The completed local product uses a strong environment admin token for
+  management and hashed project-scoped ingestion keys. It has no browser user identity or tenant
+  directory integration.
+- **Where:** `src/traceledger/api/dependencies.py`, `src/traceledger/auth/api_keys.py`,
+  `src/traceledger/services/projects.py`, the Settings page, and `docs/security.md`.
+- **When:** Before multiple human teams share one deployment or regulated access control is needed.
+- **Detailed description:** Define tenant/workspace roles, map management endpoints and visible UI
+  actions to permissions, integrate an identity provider, protect sessions, record audit events, and
+  preserve project-key scope for machine ingestion.
+- **Acceptance criteria:**
+  - Workspace admin, analyst, viewer, and integration roles have reviewed permissions.
+  - Cross-workspace access is denied in API and UI tests.
+  - Login, logout, expiry, revocation, disabled-user, and role-change flows are proven.
+  - Audit records identify actor and action without leaking bearer credentials.
+- **Definition of done:** Identity/RBAC threat modeling is approved and all role paths pass API
+  contract and browser validation in a shared environment.
+- **Reason why:** A shared token is acceptable for a loopback demo but insufficient for human
+  accountability and tenant isolation.
+- **Priority:** P3.
+- **Priority rationale:** Enterprise hardening beyond the requested single-operator local product.
+- **Regression prevention:** Centralize authorization dependencies, test every management endpoint,
+  keep tenant IDs explicit, and prohibit UI-only authorization.
+- **Test assurance:** Add service and API authorization matrices plus Playwright E2E for each human
+  role. Cypress must remain component-only if ever introduced and must never be used for E2E.
+- **Audit policies:** Log actor ID, workspace, action, result, request ID, and revision; never log
+  access tokens, API-key plaintext, or identity-provider assertions.
+- **Other considerations:**
+  - Decide whether SCIM is justified before adding directory complexity.
+  - Define emergency-access and offboarding procedures.
+
+## Inventory Item 6 — Million-row load, concurrency, and capacity proof
+
+- **Who:** Performance/reliability owner with database and platform owners.
+- **What:** Establish throughput, latency, saturation, and storage targets under realistic load.
+- **How discovered:** Analytics are SQL-side and response sizes are bounded, but the final proof used
+  480 seeded requests plus focused scalability fixtures, not a million-row or high-concurrency run.
+- **Where:** `src/traceledger/services/analytics.py`, `src/traceledger/api/middleware.py`,
+  `tests/integration/test_analytics_scalability.py`, and `docs/operations.md`.
+- **When:** Before committing to an external SLO, ingestion rate, or infrastructure budget.
+- **Detailed description:** Generate metadata-only load with representative cardinality, measure
+  ingest and dashboard query latency, test worker overlap and notification backpressure, identify
+  database/index limits, and tune bounded time ranges without weakening correctness.
+- **Acceptance criteria:**
+  - Written p50/p95/p99 targets exist for ingestion and key analytics endpoints.
+  - A reviewed dataset/cardinality profile reaches the target row and concurrency levels.
+  - No response exceeds the 10,000-point contract or leaks unbounded metadata.
+  - Saturation, retry, overload, and recovery behavior are measured.
+  - The test leaves no customer or provider content behind.
+- **Definition of done:** A repeatable load suite and capacity report identify the supported envelope,
+  bottlenecks, resource settings, and next scaling threshold.
+- **Reason why:** Functional correctness and small deterministic scalability tests do not establish a
+  production capacity envelope.
+- **Priority:** P3.
+- **Priority rationale:** Needed for production SLOs, but not a blocker for functional completion.
+- **Regression prevention:** Keep hard response caps, SQL aggregation, stable error envelopes,
+  cardinality limits, worker overlap guards, and periodic performance baselines.
+- **Test assurance:** Pair load results with deterministic tests, live Timescale checks, and
+  Playwright E2E smoke tests before and after the run. Never use Cypress for E2E.
+- **Audit policies:** Record generator version, revision, dataset classification, hardware,
+  concurrency, duration, and raw metric artifacts; never reuse customer prompts.
+- **Other considerations:**
+  - Separate database, API, dashboard, and worker bottlenecks.
+  - Include backup, compression, and alert-evaluation load where applicable.
+
+## Inventory Item 7 — Run actionlint in CI-capable tooling
+
+- **Who:** Repository/CI owner.
+- **What:** Run `actionlint` against `.github/workflows/ci.yml` and keep it in the repository gate if
+  the chosen CI environment supports it.
+- **How discovered:** Local YAML parsing succeeded with four jobs, but the `actionlint` binary was not
+  installed on the validation host.
+- **Where:** `.github/workflows/ci.yml` and the future remote CI environment.
+- **When:** At the first remote push or the next CI-tooling setup pass.
+- **Detailed description:** Install a pinned `actionlint`, validate expressions and workflow schema,
+  resolve real findings without disabling checks, and retain the normal GitHub Actions run as the
+  authoritative hosted proof.
+- **Acceptance criteria:**
+  - Pinned `actionlint` exits 0 on the committed workflow.
+  - All four GitHub Actions jobs parse and start in a real repository.
+  - Any platform-specific skip is documented instead of silently ignored.
+- **Definition of done:** The lint output and first hosted workflow URL are recorded in completion
+  documentation.
+- **Reason why:** Generic YAML parsing cannot validate every GitHub Actions expression or semantic
+  constraint.
+- **Priority:** P4.
+- **Priority rationale:** Validation-tooling completeness only; workflow structure and local commands
+  are already covered.
+- **Regression prevention:** Pin the tool version, run it on workflow changes, and keep workflow
+  commands mirrored by local Make targets.
+- **Test assurance:** `actionlint` complements, but does not replace, deterministic tests and
+  Playwright E2E. Cypress E2E remains prohibited.
+- **Audit policies:** Record tool version, workflow revision, hosted run identity, and any accepted
+  platform limitation.
+- **Other considerations:**
+  - Do not install an unpinned binary in a release job.
+  - Keep secret-dependent hosted jobs scoped and redacted.
+
+# 1. Project Identity & Strategic Context
+
+- **Product:** TraceLedger — LLM Observability & Cost Tracking Platform.
+- **Repository:** `/Users/fortunevieyra/Documents/Github/ai-projects/llm-observability-platform`.
+- **Branch:** `main`.
+- **Implementation commit:** `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
+- **Remote:** none configured; nothing was pushed or deployed.
+- **Completion state:** complete for the requested full local portfolio product. Production-only
+  hardening is explicitly inventoried above.
+- **Product promise:** show teams what each LLM request costs, how it performs, whether it helped,
+  and where an operator needs to act.
+
+TraceLedger is intentionally an observability system rather than a model proxy or evaluation lab.
+It accepts provider-neutral operational metadata, attributes estimated spend, and joins cost,
+latency, reliability, and quality signals over time. The UI uses familiar FinOps/operations patterns
+and progressive disclosure rather than foregrounding AI internals.
+
+# 2. Current System State & Architecture Map
+
+## Runtime flow
+
+1. An application or the bundled SDK sends a schema-versioned metadata event with a project ingest
+   key.
+2. FastAPI authenticates, caps the cumulative request body, rejects raw prompt/response fields,
+   applies pricing, writes an idempotent receipt, and persists the request.
+3. PostgreSQL/TimescaleDB stores append-only request telemetry and relational management state.
+4. SQL-side queries provide time buckets, percentiles, comparison windows, quality/cost joins,
+   breakdowns, and bounded exports.
+5. Streamlit reads only the FastAPI management boundary; it never opens the database.
+6. A separate worker aggregates rule windows, opens/recovers incidents, and records duplicate-safe
+   SMTP/Slack delivery attempts.
+
+## Primary components
+
+- `src/traceledger/api/`: FastAPI app, middleware, stable errors, authentication, and routes.
+- `src/traceledger/sdk/`: buffered provider-neutral Python client and observation context manager.
+- `src/traceledger/db/` plus `alembic/`: models, lifecycle, portable SQLite test types, and the
+  Timescale migration.
+- `src/traceledger/services/`: ingestion, pricing, analytics, budgets, alerts, exports, projects, and
+  notification adapters.
+- `src/traceledger/dashboard/`: eight Streamlit pages, typed API client, state, components, and theme.
+- `src/traceledger/worker/`: alert evaluation loop with overlap protection and structured logging.
+- `compose.yaml`: TimescaleDB, Mailpit, migrate, seed, API, worker, and dashboard orchestration.
+- `Dockerfile`: one unified, non-root, read-only application image for all application processes.
+
+## Final local readback
+
+- API `http://127.0.0.1:8011`: healthy.
+- Dashboard `http://127.0.0.1:8511`: healthy and browser-validated.
+- Mailpit `http://127.0.0.1:8025`: healthy, one alert message present.
+- TimescaleDB `127.0.0.1:5433`: healthy.
+- Worker: healthy; migrate and seed one-shots exited 0.
+- Revision `0001_initial_schema`; 480 requests; 160 feedback rows; 1 project; 1 budget; 2 alert
+  rules; 1 incident; 1 delivered notification; 1 hypertable; 3 analytics views.
+- Shared image ID at final build:
+  `sha256:0acd835d16ce030a070eaad8de248ee07de37a4a63314d4d7cb99e06c0131168`.
+
+# 3. Critical Decisions & Reasoning History
+
+- **Metadata-only, non-proxy ingestion:** reduces privacy and vendor coupling. Raw prompt and response
+  bodies are outside the schema and rejected.
+- **Provider-neutral SDK and HTTP contract:** teams can instrument OpenAI-compatible or unrelated
+  providers without routing inference traffic through TraceLedger.
+- **Integer micro-USD:** avoids floating-point currency drift. Calculated, provider-reported,
+  unpriced, and later invoice values remain distinct concepts.
+- **Effective-dated catalog:** prices are temporal records with source/version provenance. Unknown
+  models are visibly unpriced and excluded from attributed spend.
+- **Higher-is-better canonical quality:** `task_success` from the application source is the canonical
+  operational quality score. User feedback remains a separate signal with explicit sample counts.
+- **FastAPI as the only data boundary:** avoids duplicated authorization and prevents the dashboard
+  from inheriting database or notification secrets.
+- **Timescale hypertable plus SQL aggregation:** keeps buckets, percentiles, current/previous
+  comparisons, model comparisons, alert windows, and response caps near the data.
+- **Separate alert worker:** notification latency and provider failure cannot block ingestion.
+- **Hashed, scoped, revocable project keys:** plaintext is shown only at creation. Last-used updates
+  are coarsened to five-minute windows to avoid a write on every request.
+- **One shared application image:** removes dependency duplication and image-pull ambiguity while
+  preserving process-specific commands, health checks, and credentials.
+- **Playwright-only E2E:** Cypress is not present. Browser journeys cover desktop, mobile, and tablet;
+  component and service testing remain independent.
+- **Proof boundaries:** local native, Compose/Timescale, browser, package, provider, and hosted proof
+  are reported separately.
+
+# 4. Recent Work & Iteration Log (High Priority)
+
+1. Initialized a new `main` repository with no remote and wrote the implementation plan.
+2. Built strict domain contracts, configuration, SQLAlchemy models, Alembic migration, provider-
+   neutral ingestion, project keys, versioned pricing, analytics, alerts, exports, SDK, CLI, demo
+   seed, and documentation.
+3. Reworked analytics and alert evaluation onto bounded SQL queries, added canonical quality
+   provenance, exact 10,000-point limits, pagination, lifecycle transitions, and delivery
+   idempotency.
+4. Hardened cumulative body caps, malformed headers, DB-aligned numeric/string limits, stable nested
+   errors, CSV formula safety, secret-safe logging, coarse key accounting, and Docker context
+   exclusions.
+5. Productized the Streamlit UI into Get started, Overview, Costs, Requests, Performance, Quality,
+   Alerts, and Settings pages with responsive, light/dark-capable styling and familiar operations
+   patterns.
+6. Added deterministic tests, live Timescale tests, five Playwright journeys, CI, Make targets,
+   package resources, Compose health checks, Mailpit, and runbooks.
+7. Consolidated API, worker, dashboard, migrate, and seed onto one local image after the initial
+   Compose attempt tried to pull a locally named seed image.
+8. Corrected the `uv` cache mount to `/tmp/.cache/uv`; a repeated build later showed every
+   application layer cached.
+9. Reconciled Alembic with the exact Timescale-managed timestamp index instead of suppressing broad
+   index drift. Live `alembic check` then reported no new operations.
+10. Fixed the live Timescale test's non-demo admin-token setup and added rollback so fixture rows do
+    not alter the demo dataset. Readback returned to 480/160/1 after the test.
+11. Completed all final gates and committed the implementation as
+    `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
+
+# 5. Testing, Validation & Quality Framework
+
+## Final evidence
+
+- `uv run ruff check .`: passed.
+- `uv run ruff format --check .`: 104 files formatted.
+- `uv run mypy src tests/e2e`: no issues in 67 source files.
+- `uv run pytest -q --cov=traceledger --cov-branch --cov-report=term-missing
+  --cov-report=xml`: 208 passed, 6 deselected, 87.37% branch coverage.
+- Live Timescale invocation through the secret-safe launcher: 1 passed. It proved extension,
+  hypertable, views, idempotency, max persisted boundaries, and rollback cleanup.
+- `uv run pytest -q -m e2e tests/e2e`: 5 passed against Compose after the final rebuild.
+- `docker compose exec -T api alembic check`: no new upgrade operations detected.
+- `uv run bandit -q -c pyproject.toml -r src scripts`: passed.
+- `uv run pip-audit`: no known vulnerabilities.
+- `uv build`: sdist and wheel built.
+- Isolated wheel run: packaged pricing resource present and 4 rates loaded.
+- `docker compose config --quiet`: passed.
+- Repeat `docker compose build`: all application layers cached.
+- Final bounded logs contained no traceback/error/critical/exception matches.
+- CI YAML loaded with 4 jobs; local `actionlint` was unavailable.
+
+## Test boundaries
+
+- Deterministic suites use SQLite and HTTP/provider mocks where isolation is the goal.
+- The Timescale suite is opt-in and uses the real local database.
+- Mailpit proof uses a real local SMTP exchange plus incident/delivery database readback.
+- Slack is mocked only; no external workspace was contacted.
+- Playwright runs a real Chromium browser against the running API and dashboard.
+- No hosted, production, provider invoice, or paid-model proof exists.
+
+# 6. Debugging History & Failure Modes
+
+- **Initial Timescale image pull appeared stalled:** it was interrupted recoverably and the pinned
+  image was pulled directly before the full stack build.
+- **Compose attempted to pull the seed image:** multiple application Dockerfiles/tags caused an
+  ambiguous local dependency. Resolution: one image, one build definition, `pull_policy: never`, and
+  process-specific Compose commands.
+- **Dependency installation repeated:** the first cache target did not match the non-root process
+  cache. Resolution: `/tmp/.cache/uv` with a locked BuildKit cache mount; repeat build fully cached.
+- **Alembic reported a removed timestamp index:** Timescale creates
+  `llm_requests_started_at_idx` when converting the table to a hypertable. Resolution: exclude only
+  that exact reflected provider-managed index during autogeneration; live drift check is green.
+- **Timescale test failed before database access:** non-demo Settings correctly required an admin
+  token. Resolution: use an isolated test-only token.
+- **Timescale fixture data persisted:** the successful integration session committed two requests and
+  one feedback row. Resolution: explicit test rollback; the known test workspace was removed; final
+  counts are 480 requests, 160 feedback rows, 1 project, and zero test workspaces.
+- **Transient native Streamlit/pandas import traceback:** occurred during concurrent code edits and
+  hot reload/shutdown. It did not reproduce in the final Compose build, five Playwright journeys,
+  browser review, or final logs.
+- **Workflow semantic linter absent:** generic YAML parse is green, but `actionlint` must run later in
+  CI-capable tooling.
+
+# 7. Established Processes & Effective Patterns
+
+- Start with `README.md`, then `docs/architecture.md`, `docs/api.md`, and this handoff.
+- Use `make demo` for the complete local environment and `make compose-down` to stop it without
+  deleting the database volume.
+- Use `make check` for deterministic quality gates; use `make test-timescale` only with the local
+  Timescale service; use `make test-e2e` only with healthy API/dashboard services.
+- Apply Alembic migrations before starting or seeding a persistent database. Application startup
+  must never synthesize persistent schema.
+- Keep dashboard changes behind the typed API client. Do not add direct SQL to Streamlit.
+- Keep event schemas metadata-only and strict. Add any new dimension to domain limits, database
+  columns, SDK types, API schemas, analytics disclosure, and tests together.
+- Keep monetary values in integer micro-USD and report unknown price explicitly.
+- Keep SQL query ranges, point counts, dimensions, exports, and pagination bounded.
+- Keep worker deliveries duplicate-safe and provider errors sanitized.
+- Validate visible changes with Playwright across desktop/tablet/mobile. Never introduce Cypress E2E.
+- Record local, container, browser, external-provider, and production proof as separate layers.
+
+# 8. Risks, Technical Debt & Strict Preservation Rules
+
+- Do not claim hosted or production validation from this local completion package.
+- Do not treat the four-rate starter catalog as provider invoice truth.
+- Do not store raw prompts, responses, secrets, or direct personal identifiers.
+- Do not silently turn unpriced usage into zero-cost usage.
+- Do not switch currency fields to floating point.
+- Do not give Streamlit database, SMTP, or Slack credentials.
+- Do not let API startup create or mutate persistent schema outside Alembic.
+- Do not broaden the Timescale index exclusion beyond the exact provider-managed index.
+- Do not remove request/response caps, strict schemas, stable errors, pagination, or sanitized logs to
+  make a client easier to integrate.
+- Do not use Cypress for E2E. Playwright is the global E2E standard.
+- Do not expose Compose services beyond loopback without a new security/deployment review.
+- Do not commit `.env`, `.data`, coverage, build outputs, screenshots, keys, or credentials.
+- Preserve `.data/traceledger.pre-alembic-20260718.db` unless the user explicitly authorizes its
+  removal. It is an ignored, recoverable snapshot of the earlier generated native database.
+- Do not delete the Compose volume during routine stop/restart; `make compose-down` is intentionally
+  non-destructive.
+
+# 9. Key Artifacts & References
+
+- Product entrypoint: `README.md`.
+- Completion evidence:
+  `docs/llm-observability-platform/2026-07-18-traceledger-completion.md`.
+- This repository handoff:
+  `docs/handoffs/2026-07-18-codex-traceledger-complete.handoff.mdc`.
+- Central mirror:
+  `/Users/fortunevieyra/Documents/Github/beladed.com/docs/handoffs/2026-07-18-codex-traceledger-complete.handoff.mdc`.
+- Implementation plans: `docs/superpowers/plans/2026-07-18-traceledger.md` and
+  `docs/superpowers/plans/2026-07-18-quality-alert-sql-hardening.md`.
+- Architecture: `docs/architecture.md`.
+- API: `docs/api.md`.
+- Instrumentation/SDK: `docs/instrumentation.md`.
+- Cost methodology: `docs/cost-methodology.md`.
+- Alerting: `docs/alerting.md`.
+- Security: `docs/security.md` and `SECURITY.md`.
+- Operations and troubleshooting: `docs/operations.md`, `docs/troubleshooting.md`.
+- Runtime definitions: `Dockerfile`, `compose.yaml`, `Makefile`, `.env.example`.
+- CI: `.github/workflows/ci.yml`.
+- Migration: `alembic/versions/0001_initial_schema.py`.
+- Canonical pricing resource: `src/traceledger/data/pricing_catalog.yaml`.
+- Browser suite: `tests/e2e/test_dashboard_journeys.py`.
+- Live database suite: `tests/integration/test_timescale.py`.
+- Implementation commit: `6b2c26c46b1ac46d481720c5c0a61befb6dbf437`.
+- The completion and handoff files are committed in the subsequent documentation commit; use
+  `git log -2 --oneline` to resolve that immutable revision.
+
+# 10. Next Steps & Prioritized Backlog
+
+No required implementation step remains for the user request.
+
+Optional backlog, in recommended order:
+
+1. P3 — Choose a hosting target and prove TLS, managed secrets, migration, backup, and restore.
+2. P3 — Validate real SMTP and Slack providers with sanitized delivery readback.
+3. P3 — Reconcile a real invoice period and govern catalog revisions.
+4. P3 — Install reviewed Timescale retention/compression policies based on workload and governance.
+5. P3 — Add OIDC/RBAC/SCIM if multiple human teams will share a deployment.
+6. P3 — Establish a million-row/concurrency capacity envelope before offering an SLO.
+7. P4 — Run pinned `actionlint` and the first hosted GitHub Actions workflow.
+
+# 11. Continuation & Working Style Instructions
+
+1. Read this handoff and the completion record before broad discovery.
+2. Verify `git status`, `git log -2`, branch, remotes, and `docker compose ps -a`; do not assume the
+   runtime has remained active.
+3. Preserve user changes and the ignored SQLite backup. Do not run destructive Git or Compose volume
+   commands without explicit authority.
+4. Keep proof layers separate and state the exact environment, revision, and data classification.
+5. If touching visible UI, inspect the nearest shipped page and component/theme source first, then
+   validate desktop, tablet, mobile, and supported light/dark behavior with Playwright.
+6. If touching network calls, preserve typed client errors, timeouts, request IDs, bounded retries,
+   and offline/failure states.
+7. If changing the database, use a new Alembic revision and run SQLite deterministic tests plus live
+   Timescale migration/drift checks.
+8. If changing alerts, prove incident persistence, recovery, pagination, duplicate-safe delivery,
+   and provider failure without storing destination identifiers.
+9. Use Playwright for every E2E test. Never create, migrate, recommend, or run Cypress E2E.
+10. Before completing future execution work, update `docs/<topic>/*.md` and refresh both the repo and
+    central `.mdc` handoff mirrors.
+
+# 12. Confidence & Freshness Assessment
+
+- **✅ High — Source completion:** all requested backend, dashboard, database, SDK, alerting, CI,
+  documentation, and local operations surfaces are present in the implementation commit.
+- **✅ High — Deterministic quality:** 208 tests passed with 87.37% branch coverage; Ruff, formatting,
+  strict mypy, Bandit, dependency audit, and packaging are green.
+- **✅ High — Local database truth:** Timescale extension, hypertable, aggregate views, migration
+  drift, boundary persistence, fixture rollback, and final row counts were read back live.
+- **✅ High — Local browser truth:** five Playwright journeys passed against the rebuilt Compose
+  stack, and the in-app browser rendered Overview, Quality, and Alerts without an exception state.
+- **✅ High — Local alert truth:** the worker opened one incident, recorded one delivered attempt,
+  and Mailpit received one matching message.
+- **⚠️ Medium — Hosted readiness:** architecture and controls are production-oriented, but no hosted
+  target, TLS, managed identity, backup/restore, or external load proof exists.
+- **⚠️ Medium — Financial accuracy:** arithmetic and provenance are strong; the starter pricing
+  catalog has not been reconciled to a real invoice.
+- **❓ Low — External integrations:** production SMTP and Slack behavior remain unverified outside
+  local Mailpit and mocks.
+
+Freshness: validated 2026-07-18 at approximately 13:56 PDT against implementation commit
+`6b2c26c46b1ac46d481720c5c0a61befb6dbf437` and the running local Compose environment.
