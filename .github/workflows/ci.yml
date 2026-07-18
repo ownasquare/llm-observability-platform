@@ -1,0 +1,213 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: traceledger-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.8.17"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  quality:
+    name: Deterministic quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv python install "${PYTHON_VERSION}"
+      - run: uv sync --all-groups --frozen
+      - name: Portable migration
+        env:
+          TRACELEDGER_ENVIRONMENT: test
+          TRACELEDGER_DEMO_MODE: "true"
+          TRACELEDGER_DATABASE_URL: sqlite:///./.data/ci.db
+        run: |
+          mkdir -p .data
+          uv run alembic upgrade head
+          uv run alembic check
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run bandit -q -c pyproject.toml -r src scripts
+      - name: Deterministic tests and branch coverage
+        run: >-
+          uv run pytest -q
+          --cov=traceledger
+          --cov-branch
+          --cov-report=term-missing
+          --cov-report=xml
+      - run: uv run pip-audit
+      - name: Build distributable and verify packaged pricing data
+        run: |
+          uv build
+          uv run python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          wheel = next(Path("dist").glob("traceledger-*.whl"))
+          with ZipFile(wheel) as archive:
+              assert "traceledger/data/pricing_catalog.yaml" in archive.namelist()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  timescale:
+    name: Timescale migration and readback
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      timescaledb:
+        image: timescale/timescaledb:2.28.2-pg17
+        env:
+          POSTGRES_DB: traceledger
+          POSTGRES_USER: traceledger
+          POSTGRES_PASSWORD: traceledger-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U traceledger -d traceledger"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TRACELEDGER_ENVIRONMENT: test
+      TRACELEDGER_DEMO_MODE: "true"
+      TRACELEDGER_DATABASE_URL: postgresql+psycopg://traceledger:traceledger-ci@127.0.0.1:5432/traceledger
+      TRACELEDGER_TEST_DATABASE_URL: postgresql+psycopg://traceledger:traceledger-ci@127.0.0.1:5432/traceledger
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv python install "${PYTHON_VERSION}"
+      - run: uv sync --all-groups --frozen
+      - name: Apply and audit migration
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+      - name: Seed and read back service state
+        run: |
+          uv run traceledger seed-demo
+          uv run traceledger doctor
+      - name: Verify Timescale objects
+        run: |
+          uv run python - <<'PY'
+          import psycopg
+
+          with psycopg.connect(
+              "postgresql://traceledger:traceledger-ci@127.0.0.1:5432/traceledger"
+          ) as connection:
+              with connection.cursor() as cursor:
+                  cursor.execute("SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'")
+                  assert cursor.fetchone() is not None
+                  cursor.execute(
+                      "SELECT hypertable_name FROM timescaledb_information.hypertables "
+                      "WHERE hypertable_name = 'llm_requests'"
+                  )
+                  assert cursor.fetchone() == ("llm_requests",)
+                  cursor.execute(
+                      "SELECT table_name FROM information_schema.views "
+                      "WHERE table_name IN ('llm_metrics_5m','llm_metrics_1h','llm_metrics_1d')"
+                  )
+                  assert {row[0] for row in cursor.fetchall()} == {
+                      "llm_metrics_5m",
+                      "llm_metrics_1h",
+                      "llm_metrics_1d",
+                  }
+          PY
+      - name: Exercise Timescale ingestion and aggregate readback
+        env:
+          TRACELEDGER_RUN_TIMESCALE_TESTS: "true"
+        run: uv run pytest -q -m timescale tests/integration/test_timescale.py
+      - run: uv run pytest -q tests/integration tests/contract
+
+  containers:
+    name: Build application image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Validate Compose contract
+        run: docker compose config --quiet
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: false
+          tags: traceledger-app:ci
+          cache-from: type=gha,scope=application
+          cache-to: type=gha,mode=max,scope=application
+
+  e2e:
+    name: Credential-free browser journey
+    needs: [quality, containers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect browser suite
+        id: browser-suite
+        run: |
+          if find tests/e2e -type f -name 'test_*.py' -print -quit 2>/dev/null | grep -q .; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No browser suite is present; no browser proof is claimed."
+          fi
+      - uses: astral-sh/setup-uv@v6
+        if: steps.browser-suite.outputs.present == 'true'
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - if: steps.browser-suite.outputs.present == 'true'
+        run: uv python install "${PYTHON_VERSION}"
+      - if: steps.browser-suite.outputs.present == 'true'
+        run: uv sync --all-groups --frozen
+      - if: steps.browser-suite.outputs.present == 'true'
+        run: uv run playwright install --with-deps chromium
+      - name: Start local stack
+        if: steps.browser-suite.outputs.present == 'true'
+        run: docker compose up --build -d
+      - name: Wait for product health
+        if: steps.browser-suite.outputs.present == 'true'
+        run: |
+          python3 scripts/wait_for_http.py http://127.0.0.1:8011/health/ready --timeout 180
+          python3 scripts/wait_for_http.py http://127.0.0.1:8511/_stcore/health --timeout 180
+      - if: steps.browser-suite.outputs.present == 'true'
+        run: uv run pytest -q -m e2e tests/e2e
+      - name: Capture sanitized service logs on failure
+        if: failure() && steps.browser-suite.outputs.present == 'true'
+        run: docker compose logs --no-color api dashboard worker db mailpit > traceledger-services.log
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.browser-suite.outputs.present == 'true'
+        with:
+          name: e2e-failure-evidence
+          path: |
+            traceledger-services.log
+            artifacts/screenshots/
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+      - name: Stop disposable stack
+        if: always() && steps.browser-suite.outputs.present == 'true'
+        run: docker compose down --volumes --remove-orphans

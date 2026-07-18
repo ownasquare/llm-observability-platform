@@ -1,0 +1,187 @@
+name: traceledger
+
+x-common-environment: &common-environment
+  TRACELEDGER_ENVIRONMENT: development
+  TRACELEDGER_DEMO_MODE: "true"
+  TRACELEDGER_LOG_LEVEL: INFO
+  TRACELEDGER_JSON_LOGS: "true"
+
+x-database-environment: &database-environment
+  <<: *common-environment
+  TRACELEDGER_DATABASE_URL: postgresql+psycopg://traceledger@db:5432/traceledger
+  PGPASSWORD: ${TRACELEDGER_DB_PASSWORD:-traceledger-local}
+
+x-api-environment: &api-environment
+  <<: *database-environment
+  TRACELEDGER_API_HOST: 0.0.0.0
+  TRACELEDGER_API_PORT: "8011"
+  TRACELEDGER_ADMIN_TOKEN: ${TRACELEDGER_ADMIN_TOKEN:-traceledger-loopback-demo-admin}
+  TRACELEDGER_CORS_ORIGINS: '["http://127.0.0.1:8511","http://localhost:8511"]'
+  TRACELEDGER_TRUSTED_HOSTS: '["127.0.0.1","localhost","api","dashboard"]'
+
+x-worker-environment: &worker-environment
+  <<: *database-environment
+  TRACELEDGER_SMTP_HOST: mailpit
+  TRACELEDGER_SMTP_PORT: "1025"
+  TRACELEDGER_SMTP_FROM: traceledger@localhost
+  TRACELEDGER_ALERT_EMAIL_TO: alerts@traceledger.local
+
+x-dashboard-environment: &dashboard-environment
+  <<: *common-environment
+  TRACELEDGER_DASHBOARD_HOST: 0.0.0.0
+  TRACELEDGER_DASHBOARD_PORT: "8511"
+  TRACELEDGER_API_URL: http://api:8011
+  TRACELEDGER_ADMIN_TOKEN: ${TRACELEDGER_ADMIN_TOKEN:-traceledger-loopback-demo-admin}
+
+x-app-security: &app-security
+  init: true
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:size=128m,mode=1777
+
+services:
+  db:
+    image: timescale/timescaledb:2.28.2-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: traceledger
+      POSTGRES_USER: traceledger
+      POSTGRES_PASSWORD: ${TRACELEDGER_DB_PASSWORD:-traceledger-local}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - traceledger_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traceledger -d traceledger"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    stop_grace_period: 30s
+
+  migrate:
+    image: traceledger-app:local
+    pull_policy: never
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      <<: *database-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    <<: *app-security
+
+  seed:
+    image: traceledger-app:local
+    pull_policy: never
+    command: ["traceledger", "seed-demo"]
+    restart: "no"
+    environment:
+      <<: *database-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    <<: *app-security
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: traceledger-app:local
+    restart: unless-stopped
+    environment:
+      <<: *api-environment
+    ports:
+      - "127.0.0.1:8011:8011"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seed:
+        condition: service_completed_successfully
+    <<: *app-security
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /tmp/mailpit.db
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:8025:8025"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  worker:
+    image: traceledger-app:local
+    pull_policy: never
+    command: ["python", "scripts/start_worker.py"]
+    restart: unless-stopped
+    environment:
+      <<: *worker-environment
+    depends_on:
+      api:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    <<: *app-security
+
+  dashboard:
+    image: traceledger-app:local
+    pull_policy: never
+    command: ["python", "scripts/start_dashboard.py"]
+    restart: unless-stopped
+    environment:
+      <<: *dashboard-environment
+      HOME: /tmp
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    ports:
+      - "127.0.0.1:8511:8511"
+    depends_on:
+      api:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8511/_stcore/health', timeout=3).read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+    <<: *app-security
+
+volumes:
+  traceledger_db:

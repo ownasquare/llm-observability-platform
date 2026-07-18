@@ -1,0 +1,48 @@
+version: "2026-07-18-starter-v1"
+currency: "USD"
+unit: "microusd_per_million_tokens"
+notice: >-
+  Editable example rates for local demonstrations. Provider pricing changes over
+  time; verify and effective-date rates against your own provider agreement.
+  This catalog is not invoice truth.
+rates:
+  - id: "0f5af778-291d-4d8b-aa4e-e66f49dc03e3"
+    provider: "openai"
+    model: "gpt-4.1-mini"
+    effective_from: "2025-04-14T00:00:00Z"
+    effective_to: null
+    input_microusd_per_million: 400000
+    output_microusd_per_million: 1600000
+    cached_input_microusd_per_million: 100000
+    reasoning_microusd_per_million: null
+    source: "editable starter catalog; verify with provider"
+  - id: "f3bc5cc8-eb17-40b2-9388-8172d683a3cd"
+    provider: "openai"
+    model: "gpt-4o-mini"
+    effective_from: "2024-07-18T00:00:00Z"
+    effective_to: null
+    input_microusd_per_million: 150000
+    output_microusd_per_million: 600000
+    cached_input_microusd_per_million: 75000
+    reasoning_microusd_per_million: null
+    source: "editable starter catalog; verify with provider"
+  - id: "8c7eebd4-64dc-4ef0-8bc2-4fda8eb745bb"
+    provider: "anthropic"
+    model: "claude-3-5-sonnet-20241022"
+    effective_from: "2024-10-22T00:00:00Z"
+    effective_to: null
+    input_microusd_per_million: 3000000
+    output_microusd_per_million: 15000000
+    cached_input_microusd_per_million: 300000
+    reasoning_microusd_per_million: null
+    source: "editable starter catalog; verify with provider"
+  - id: "6f50845d-f733-4c60-b18a-c6d279627ef7"
+    provider: "google"
+    model: "gemini-2.0-flash"
+    effective_from: "2025-02-05T00:00:00Z"
+    effective_to: null
+    input_microusd_per_million: 100000
+    output_microusd_per_million: 400000
+    cached_input_microusd_per_million: null
+    reasoning_microusd_per_million: null
+    source: "editable starter catalog; verify with provider"

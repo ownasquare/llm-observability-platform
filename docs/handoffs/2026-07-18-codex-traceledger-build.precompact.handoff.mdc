@@ -1,0 +1,74 @@
+---
+title: TraceLedger build pre-compact handoff
+date: 2026-07-18
+harness: codex
+status: in_progress_snapshot
+repo: /Users/fortunevieyra/Documents/Github/ai-projects/llm-observability-platform
+refreshed_at: 2026-07-18T15:40:00-07:00
+---
+
+# 1. Project Identity & Strategic Context
+
+TraceLedger is a new, standalone portfolio-grade LLM observability and cost-control product. Its measurable v1 target is an end-to-end FastAPI, Streamlit, PostgreSQL/TimescaleDB system that safely ingests LLM telemetry, calculates micro-USD cost, exposes latency/error/quality analytics, evaluates budgets and alerts, and renders a polished responsive dashboard. Hard constraints include metadata-only telemetry, no raw prompt or response storage, unknown-price honesty, idempotent ingestion, scoped project keys, loopback-only credential-free demo mode, integer micro-USD money, Playwright-only E2E, and clear local/container/browser/hosted proof boundaries. The stack is Python 3.12, FastAPI, SQLAlchemy/Alembic, TimescaleDB, Streamlit/Plotly, httpx, Docker Compose, pytest, Ruff, mypy, Bandit, and pip-audit.
+
+# 2. Current System State & Architecture Map
+
+Implemented: packaging, settings and security gates, SQLAlchemy models, Alembic schema, Timescale hypertable/views, scoped API-key authentication, event and feedback ingestion, packaged effective-dated pricing catalog, SQL-scalable analytics, project/key administration, budgets, alert rules/incidents/deliveries, SMTP/Slack adapters, CSV export, metrics/health endpoints, deterministic demo seeding, CLI, SDK, Docker/Compose, CI, documentation, and a polished eight-page responsive Streamlit dashboard. The data flow is SDK/client -> authenticated FastAPI ingestion -> ingest receipts and normalized Timescale event rows -> SQL analytics/budget services -> alert worker and notification adapters -> API-backed dashboard. Unknown catalog prices remain explicitly unpriced. Raw text fields are rejected by strict schemas. The native SQLite API and dashboard are live on ports 8011 and 8511; a direct Timescale image pull is still in progress before final Compose proof. Hosted deployment is deliberately outside this local build unless a target is supplied.
+
+# 3. Critical Decisions & Reasoning History
+
+Use a custom logging contract instead of requiring LangSmith or Helicone so provider-neutral ingestion is first-class. Store money as integer micro-USD; prefer provider-reported cost and otherwise use a versioned package-data price catalog, with an optional runtime override. Keep project ingestion keys hashed at rest and return plaintext only at creation. Keep dashboard access API-only; Compose environments are split so the dashboard does not receive database, SMTP, or Slack credentials. Fail closed outside loopback unless an admin token is configured; forbid demo mode in production. Use SQL aggregation and window functions plus ordinary Timescale-backed views with `time_bucket` rather than continuous aggregates. Bound the quality-versus-cost scatter to 500 results by default and 1,000 maximum, with truthful count/limit/truncation headers. Seed deterministic synthetic data with spikes, errors, feedback, quality, budgets, alert rules, and an unpriced model so dashboard states are meaningful.
+
+# 4. Recent Work & Iteration Log (High Priority)
+
+Initialized the repo on `main` with no remote and chose ports API 8011, dashboard 8511, Timescale 5433, and Mailpit 8025 to avoid occupied sibling-project ports. Added dimensions (`team`, `session_hash`, `user_hash`, `evaluator_version`) and normalized feedback constraints. Fixed project-key parsing so generated prefixes cannot break authentication; non-demo startup no longer creates demo credentials; schema limits now match database columns; the SDK parses nested structured API errors; aggregate error counts exclude cancelled requests; and Compose credentials are least-privilege by service. Moved the canonical catalog to `src/traceledger/data/pricing_catalog.yaml`, verified it is shipped in the wheel, and added a runtime override. Reworked analytics onto database aggregation/window queries. Fixed the native lifecycle so Alembic alone owns persistent schema creation; preserved the old generated SQLite file as `.data/traceledger.pre-alembic-20260718.db`, migrated a fresh database, seeded 480 events and 160 feedback rows, and passed doctor plus `alembic check`. Added durable Playwright E2E and live native browser proof. The initial Docker Compose pull stalled; it was interrupted recoverably and a direct Timescale pull is now in progress.
+
+# 5. Testing, Validation & Quality Framework
+
+Latest complete deterministic run: 124 passed, 5 deselected (four E2E plus one Timescale), 84.60% branch coverage, with fail-under 80 satisfied. Focused dashboard tests: 18 passed. Native Playwright E2E: 4 passed. `mypy src tests/e2e` passed across 65 source files. `pip-audit` reported no known vulnerabilities. Ruff and Bandit passed before the last small lifecycle edits and must be rerun in the final gate. Wheel build and an isolated install both proved the packaged catalog loads four rates. Native SQLite migration, 480-event seed, doctor, and `alembic check` are green. The live Timescale test is gated by `TRACELEDGER_RUN_TIMESCALE_TESTS=true` and still needs execution against Compose. Desktop and mobile browser proof are green; the Quality-route browser-plugin recheck is the remaining native visual step. Local `actionlint` is unavailable, so CI workflow syntax still needs a local YAML parse and that availability caveat must be documented.
+
+# 6. Debugging History & Failure Modes
+
+The SQLite CLI originally failed when a nested database directory did not exist; `ensure_sqlite_parent()` now runs in the DB session and Alembic environment. A later lifecycle audit found API/seed helpers called `create_schema()` outside Alembic, which collided with native migrations; persistent startup now relies on Alembic, while test-only SQLite retains schema creation. The prior database was moved recoverably and a fresh migrated database proved the corrected flow. Migration code initially used PostgreSQL bucketing functions inconsistent with the Timescale target; views use `time_bucket`. Bandit flagged deterministic demo randomness and the prevalidated readiness probe; narrowly reviewed comments are now placed above the lines and require final revalidation. Generated API key prefixes originally included `_`, which broke the parser; prefixes are now separately generated hexadecimal values and the parser accepts legacy-safe lengths. A shared Compose environment leaked backend credentials to the dashboard; environments are now split and contract-tested. Do not confuse a pulled image or healthy database with completed migration, ingestion, alert delivery, or dashboard validation.
+
+# 7. Established Processes & Effective Patterns
+
+Continue from current files rather than restarting discovery. Preserve agent file ownership until each lane finishes. Validate in layers: static checks and unit/contract tests, then live Timescale migration and ingestion, then full Compose health and alert delivery, then Playwright/browser UI proof. Use Ruff only after the dashboard lane completes to avoid rewriting files under active ownership. Inspect every captured screenshot. Maintain the global React/E2E rule even though this frontend is Streamlit: use Playwright for end-to-end browser tests and never create Cypress E2E. Keep all secrets out of logs, screenshots, commands, and handoffs.
+
+# 8. Risks, Technical Debt & Strict Preservation Rules
+
+Do not flatten local SQLite results, Compose/Timescale results, browser results, hosted results, provider validation, or external notification validation into one green claim. Do not store prompts or responses. Do not silently assign zero cost to unknown prices. Do not expose database/SMTP/Slack credentials to the dashboard service. All delegated lanes are complete, so no agent-owned edit boundary remains. Do not touch sibling `ai-projects` repositories or their dirty worktrees. No deployment target or git remote exists, so do not claim a push or hosted deployment. Preserve `.data/traceledger.pre-alembic-20260718.db` as a recoverable ignored backup. External SMTP, Slack, provider invoice reconciliation, SSO/RBAC, and hosted production proof remain intentionally outside the validated local v1 boundary.
+
+# 9. Key Artifacts & References
+
+- Repo: `/Users/fortunevieyra/Documents/Github/ai-projects/llm-observability-platform`
+- Plan: `docs/superpowers/plans/2026-07-18-traceledger.md`
+- Application: `src/traceledger/`
+- Migration: `alembic/versions/20260718_0001_initial.py`
+- Live Timescale proof: `tests/integration/test_timescale.py`
+- Operations: `compose.yaml`, `Makefile`, `scripts/`, `.github/workflows/ci.yml`
+- Documentation: `README.md`, `docs/architecture.md`, `docs/security.md`, `docs/api.md`, `docs/deployment.md`, `docs/runbook.md`
+- Expected local URLs: `http://127.0.0.1:8011`, `http://127.0.0.1:8511`, `http://127.0.0.1:8025`
+- Native API session: unified exec session 58796; dashboard session: 34023.
+- Direct Timescale pull session: unified exec session 83664; re-check image/container state rather than relying only on the session id.
+
+# 10. Next Steps & Prioritized Backlog
+
+1. Re-read this refreshed snapshot, finish the Browser-plugin Quality-route inspection, and keep the browser tab for final Compose proof.
+2. Poll the direct Timescale image pull; once complete, stop native servers, start full Compose, prove migrations/seed/health, and execute the explicitly enabled Timescale integration test.
+3. Prove local Mailpit delivery, rerun Playwright E2E against Compose, and inspect final service status/logs without exposing credentials.
+4. Run the complete Ruff, format, mypy, pytest-with-coverage, Bandit, pip-audit, Compose config, YAML parse, wheel-build, and packaged-resource checks after the latest lifecycle edits.
+5. Refresh architecture/security/API/plan documentation where current implementation advanced beyond the original wording.
+6. Create the completion document under `docs/llm-observability-platform/`, final repo and central 12-section `.mdc` handoffs with `INVENTORY NEXT ITEMS`, commit the new repo, and accurately report no remote/hosted deployment.
+
+# 11. Continuation & Working Style Instructions
+
+Lead with product outcomes and preserve proof boundaries. Prefer current runtime evidence over old summaries. Make reasonable safe assumptions and complete the scoped build without waiting for clarification. Keep progress updates concise and no more than roughly 60 seconds apart during long work. Use `apply_patch` for hand edits, preserve unrelated work, and use mechanical formatters only when no agent owns the files. Treat the dashboard as a familiar operations product with progressive disclosure, not an AI-demo aesthetic. Completion requires rendered proof, durable docs, a local commit, and mirrored handoffs.
+
+# 12. Confidence & Freshness Assessment
+
+- Sections 1-4: **High - recently verified in this session**.
+- Section 5: **High - recently verified in this session**, except the explicitly pending Compose/Timescale/Mailpit and final-regression checks.
+- Section 6: **High - recently verified in this session**.
+- Sections 7-11: **High - recently verified in this session**.
+- Hosted/provider/external Slack state: **Low - needs re-validation** because no deployment target or real provider credentials are in scope.
